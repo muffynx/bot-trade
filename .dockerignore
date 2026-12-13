@@ -1,0 +1,11 @@
+.env
+data/
+tests/
+deploy/
+.git/
+__pycache__/
+*.pyc
+*.csv
+*.sqlite
+demo-data/
+run-local.ps1

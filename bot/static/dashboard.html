@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>XAU Bot · Dashboard</title>
+<script src="/static/chart.umd.js"></script>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171b21; --line:#262c35; --text:#e6e8eb; --muted:#8b93a1;
+    --gold:#d4a73c; --up:#2fb67c; --down:#e5534b; --blue:#5b9cf0; --violet:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font:14px/1.45 system-ui,-apple-system,"Segoe UI","Noto Sans Thai",sans-serif}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line)}
+  header h1{font-size:18px;margin:0 8px 0 0;font-weight:600}
+  header h1 span{color:var(--gold)}
+  .badge{font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .badge.ok{color:var(--up);border-color:#1f5d43}
+  .badge.bad{color:var(--down);border-color:#6b2a27}
+  .badge.warn{color:var(--gold);border-color:#6b5420}
+  .spacer{flex:1}
+  #updated{color:var(--muted);font-size:12px}
+  main{padding:16px 20px;max-width:1400px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+  main>*{min-width:0}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+  .card{padding:14px 16px}
+  .card .label{color:var(--muted);font-size:12px}
+  .card .value{font-size:22px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+  .card .sub{color:var(--muted);font-size:12px;margin-top:2px}
+  .panel{padding:14px 16px}
+  .panel h2{font-size:14px;margin:0 0 10px;font-weight:600;color:#cfd4db}
+  .grid2{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px}
+  .grid2>*{min-width:0}
+  @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+  @media (max-width:600px){main{padding:12px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.card .value{font-size:18px}}
+  .chart-box{position:relative;height:320px}
+  .chart-box.small{height:240px}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-weight:500;font-size:12px}
+  td.num,th.num{text-align:right}
+  .up{color:var(--up)} .down{color:var(--down)} .muted{color:var(--muted)}
+  .scroll{overflow-x:auto}
+  #t-news td:nth-child(2){white-space:normal;min-width:140px}
+  #t-news td:first-child{color:var(--muted)}
+  .events{max-height:340px;overflow:auto;font-size:13px}
+  .events div{padding:6px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+  .events .ts{color:var(--muted);flex:0 0 105px;font-variant-numeric:tabular-nums}
+  .events .k{flex:0 0 125px;font-weight:600}
+  .events .d{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+  .empty{color:var(--muted);padding:10px 0}
+  .meter{height:6px;background:#222831;border-radius:4px;overflow:hidden;margin-top:8px}
+  .meter i{display:block;height:100%;background:var(--down)}
+  .notice{display:none;background:#2a2312;border:1px solid #6b5420;color:#f0d79a;padding:10px 14px;border-radius:8px}
+  .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
+  .pill.bad{color:var(--down);border-color:#6b2a27}.pill.warn{color:var(--gold);border-color:#6b5420}.pill.ok{color:var(--up);border-color:#1f5d43}
+  #err{display:none;background:#2a1516;border:1px solid #6b2a27;color:#f0b4b0;padding:10px 14px;border-radius:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><span>XAU</span> Bot</h1>
+  <span id="b-env" class="badge">—</span>
+  <span id="b-dry" class="badge">—</span>
+  <span id="b-health" class="badge">—</span>
+  <span id="b-kill" class="badge" style="display:none">KILL SWITCH</span>
+  <span id="b-guard" class="badge warn" style="display:none">หยุดเข้าไม้ชั่วคราว</span>
+  <span class="spacer"></span>
+  <span id="updated">กำลังโหลด…</span>
+</header>
+
+<main>
+  <div id="err"></div>
+  <div id="guard-bar" class="notice"></div>
+
+  <section class="cards">
+    <div class="card"><div class="label">มูลค่าพอร์ต (NAV)</div><div class="value" id="c-nav">—</div><div class="sub" id="c-bal">—</div></div>
+    <div class="card"><div class="label">กำไร/ขาดทุนวันนี้</div><div class="value" id="c-day">—</div>
+      <div class="sub" id="c-day-sub">—</div><div class="meter"><i id="c-day-meter" style="width:0"></i></div></div>
+    <div class="card"><div class="label">ไม้ที่เปิดอยู่</div><div class="value" id="c-open">—</div><div class="sub" id="c-unr">—</div></div>
+    <div class="card"><div class="label">ไม้ที่ปิดแล้ว</div><div class="value" id="c-count">—</div><div class="sub" id="c-wr">—</div></div>
+    <div class="card"><div class="label">กำไรสุทธิ (ไม้ที่ปิดแล้ว)</div><div class="value" id="c-net">—</div><div class="sub" id="c-pf">—</div></div>
+    <div class="card"><div class="label">ตัวกรองวันนี้</div><div class="value" id="c-loss">—</div><div class="sub" id="c-news">—</div></div>
+    <div class="card"><div class="label">แท่งล่าสุดที่บอทประมวลผล</div><div class="value" id="c-candle" style="font-size:16px">—</div><div class="sub" id="c-tf">—</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>ราคาทองและเส้นของกลยุทธ์ <span class="muted" style="font-weight:400" id="price-note"></span></h2>
+    <div class="chart-box"><canvas id="priceChart"></canvas></div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <h2>มูลค่าพอร์ตตามเวลา</h2>
+      <div class="chart-box small"><canvas id="equityChart"></canvas></div>
+    </div>
+    <div class="panel">
+      <h2>ความแรงของเทรนด์ (ADX)</h2>
+      <div class="chart-box small"><canvas id="adxChart"></canvas></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+  <div class="panel">
+    <h2>ไม้ที่เปิดอยู่</h2>
+    <div class="scroll"><table id="t-open"><thead><tr>
+      <th>ID</th><th>ฝั่ง</th><th class="num">จำนวน (oz)</th><th class="num">ราคาเข้า</th>
+      <th class="num">Stop loss</th><th class="num">Take profit</th><th class="num">กำไร/ขาดทุน</th><th>เปิดเมื่อ</th>
+    </tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="panel">
+    <h2>ข่าวสำคัญ <span class="muted" style="font-weight:400" id="news-note"></span></h2>
+    <div class="scroll"><table id="t-news"><thead><tr><th>เวลา</th><th>ข่าว</th><th>สถานะ</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel">
+      <h2>ไม้ที่ปิดแล้ว (ล่าสุด)</h2>
+      <div class="scroll"><table id="t-closed"><thead><tr>
+        <th>ปิดเมื่อ</th><th>ฝั่ง</th><th class="num">จำนวน</th><th class="num">เข้า</th><th class="num">ออก</th><th class="num">กำไร/ขาดทุน</th>
+      </tr></thead><tbody></tbody></table></div>
+    </div>
+    <div class="panel">
+      <h2>เหตุการณ์ล่าสุด</h2>
+      <div class="events" id="events"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const fmt = (n, d=2) => n==null || isNaN(n) ? "—" : Number(n).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const signed = (n, d=2) => n==null ? "—" : (n>0?"+":"") + fmt(n,d);
+const cls = n => n==null ? "" : n>0 ? "up" : n<0 ? "down" : "";
+const tLocal = s => { if(!s) return "—"; const d=new Date(s); return isNaN(d)? s : d.toLocaleString("th-TH",{dateStyle:"short",timeStyle:"short",hour12:false}); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const EVENT_TH = {
+  start:"เริ่มทำงาน", stop:"หยุดทำงาน", error:"ข้อผิดพลาด", order_dry:"สัญญาณ (Dry run)",
+  order_filled:"ส่งออเดอร์แล้ว", order_rejected:"ออเดอร์ไม่ผ่าน", trade_closed:"ปิดไม้",
+  close_opposite:"ปิดไม้สวนทาง", kill_close:"Kill: ปิดไม้", skip_spread:"ข้าม: Spread กว้าง",
+  skip_size:"ข้าม: ไม้เล็กเกิน", skip_guard:"ข้าม: ตัวกรองหยุดอยู่",
+  guard_on:"หยุดเข้าไม้ชั่วคราว", guard_off:"กลับมาเข้าไม้ได้"
+};
+
+Chart.defaults.color = "#8b93a1";
+Chart.defaults.borderColor = "#262c35";
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+const charts = {};
+function upsertChart(id, config){
+  if(charts[id]){ charts[id].data = config.data; charts[id].options = config.options; charts[id].update("none"); }
+  else charts[id] = new Chart($(id), config);
+}
+const baseOpts = (extra={}) => ({
+  responsive:true, maintainAspectRatio:false, animation:false,
+  interaction:{mode:"index", intersect:false},
+  plugins:{legend:{labels:{boxWidth:12,usePointStyle:true}}, tooltip:{}},
+  scales:{x:{ticks:{maxTicksLimit:8, maxRotation:0}}, y:{ticks:{}}},
+  ...extra
+});
+
+function render(d){
+  if(d.error){ $("err").style.display="block"; $("err").textContent=d.error; return; }
+  $("err").style.display="none";
+  const m=d.meta||{}, l=d.live||{}, s=d.status||{}, t=d.today||{}, st=d.stats||{}, g=d.guards||{};
+
+  // badges
+  $("b-env").textContent = (m.broker ? m.broker.toUpperCase()+" · " : "") + (m.env||"?").toUpperCase();
+  $("b-env").className = "badge " + (["live","real","contest"].includes(m.env) ? "bad" : "ok");
+  $("b-dry").textContent = m.dry_run ? "DRY RUN (ไม่ส่งออเดอร์จริง)" : "ส่งออเดอร์จริง";
+  $("b-dry").className = "badge " + (m.dry_run ? "warn" : "ok");
+  const age = s.heartbeat_age;
+  $("b-health").textContent = age==null ? "ไม่พบ heartbeat" : (s.healthy ? `บอททำงานปกติ · ${age}s` : `บอทเงียบ ${Math.round(age/60)} นาที`);
+  $("b-health").className = "badge " + (s.healthy ? "ok" : "bad");
+  $("b-kill").style.display = s.killed ? "" : "none";
+  $("b-kill").className = "badge bad";
+
+  // cards
+  $("c-nav").textContent = l.nav!=null ? "$"+fmt(l.nav) : "—";
+  $("c-bal").textContent = `Balance $${fmt(l.balance)} · Margin $${fmt(l.margin_used)}`;
+  $("c-day").textContent = t.pnl!=null ? signed(t.pnl) : "—";
+  $("c-day").className = "value " + cls(t.pnl);
+  $("c-day-sub").textContent = g.daily_dd_pct!=null
+      ? `ลดจากจุดสูงสุดวันนี้ ${fmt(g.daily_dd_pct)}% · ลิมิต ${g.daily_limit_pct}%`
+      : (t.pnl_pct!=null ? `${signed(t.pnl_pct)}%` : "ยังไม่มีข้อมูลวันนี้");
+  const used = (g.daily_dd_pct!=null && g.daily_limit_pct) ? Math.min(100, g.daily_dd_pct/g.daily_limit_pct*100) : 0;
+  $("c-day-meter").style.width = used+"%";
+  const ot = l.open_trades||[];
+  $("c-open").textContent = ot.length + (m.max_open_trades ? ` / ${m.max_open_trades}` : "");
+  $("c-unr").innerHTML = `ยังไม่ปิด <span class="${cls(l.unrealized)}">${signed(l.unrealized)}</span>`;
+  $("c-count").textContent = st.count ?? "—";
+  $("c-wr").textContent = st.win_rate!=null ? `ชนะ ${fmt(st.win_rate,1)}%` : "ยังไม่มีไม้ที่ปิด";
+  $("c-net").textContent = signed(st.net);
+  $("c-net").className = "value " + cls(st.net);
+  $("c-pf").textContent = st.profit_factor!=null ? `Profit factor ${fmt(st.profit_factor)}` : "—";
+  $("c-candle").textContent = tLocal(s.last_candle);
+  $("c-tf").textContent = `${(m.strategy||"ema").toUpperCase()} · ${m.instrument||""} · ${m.granularity||""} · เสี่ยง ${m.risk_pct??"?"}% ต่อไม้`;
+
+  // guards
+  $("b-guard").style.display = g.blocked ? "" : "none";
+  $("guard-bar").style.display = g.blocked ? "block" : "none";
+  $("guard-bar").textContent = g.blocked ? "⏸ หยุดเปิดไม้ใหม่ชั่วคราว: " + (g.reasons||[]).join(" · ") + " (ไม้ที่เปิดอยู่ยังมี SL/TP ที่โบรก)" : "";
+  $("c-loss").innerHTML = g.max_losses ? `<span class="${g.losses_blocked?"down":""}">${g.losses_today??0} / ${g.max_losses}</span> <span style="font-size:13px;color:var(--muted)">ไม้ที่โดน SL</span>` : "—";
+  const newsState = g.news_mode==="off" ? "ปิดตัวกรองข่าว"
+      : !g.news_ok ? "⚠ โหลดปฏิทินข่าวไม่ได้" : g.news_blocked ? "⏸ อยู่ในช่วงข่าว" : "ข่าว: ปกติ";
+  $("c-news").textContent = newsState;
+  const now = Date.now(), win = g.news_window||[30,30];
+  const nl = g.upcoming_news||[];
+  $("news-note").textContent = g.news_mode==="off" ? "· ปิดอยู่" : `· USD High · หยุด ${win[0]} นาทีก่อน / ${win[1]} นาทีหลัง · ${g.news_source||""}`;
+  $("t-news").tBodies[0].innerHTML = nl.length ? nl.map(n => {
+      const t0 = new Date(n.time).getTime(), mins = (t0-now)/60000;
+      const inWin = mins <= win[0] && mins >= -win[1];
+      const st = inWin ? `<span class="pill bad">หยุดอยู่</span>`
+        : mins > 0 ? `<span class="pill ${mins<180?"warn":""}">อีก ${mins<120?Math.round(mins)+" นาที":fmt(mins/60,0)+" ชม."}</span>`
+        : `<span class="pill">ผ่านแล้ว</span>`;
+      return `<tr><td>${tLocal(n.time)}</td><td>${esc(n.currency)} ${esc(n.title)}</td><td>${st}</td></tr>`;
+    }).join("") : `<tr><td colspan="3" class="empty">${g.news_mode==="off"?"ไม่ได้เปิดตัวกรองข่าว":"ไม่มีข่าวสำคัญที่จะมาถึงในสัปดาห์นี้"}</td></tr>`;
+
+  // price chart
+  const ch = d.chart||[], p = m.params||{};
+  const labels = ch.map(r => tLocal(r.t));
+  const sigPts = (side) => ch.map(r => r.sig===side ? r.c : null);
+  const ds = [
+    {label:"ราคาปิด", data:ch.map(r=>r.c), borderColor:"#e6e8eb", borderWidth:1.5, pointRadius:0},
+    {label:`EMA${p.ema_fast||20}`, data:ch.map(r=>r.ef), borderColor:"#d4a73c", borderWidth:1.2, pointRadius:0},
+    {label:`EMA${p.ema_slow||50}`, data:ch.map(r=>r.es), borderColor:"#5b9cf0", borderWidth:1.2, pointRadius:0},
+    {label:`EMA${p.ema_trend||200} (เทรนด์ใหญ่)`, data:ch.map(r=>r.et), borderColor:"#a78bfa", borderWidth:1.2, borderDash:[5,4], pointRadius:0},
+    {label:"สัญญาณซื้อ", data:sigPts(1), showLine:false, pointStyle:"triangle", pointRadius:8, backgroundColor:"#2fb67c", borderColor:"#2fb67c"},
+    {label:"สัญญาณขาย", data:sigPts(-1), showLine:false, pointStyle:"triangle", rotation:180, pointRadius:8, backgroundColor:"#e5534b", borderColor:"#e5534b"},
+  ];
+  if(ch.some(r => r.rh!=null)){
+    ds.push({label:"กรอบ Asia (บน)", data:ch.map(r=>r.rh), borderColor:"#f0b429", borderWidth:1.5, stepped:true, pointRadius:0, spanGaps:false});
+    ds.push({label:"กรอบ Asia (ล่าง)", data:ch.map(r=>r.rl), borderColor:"#f0b429", borderWidth:1.5, stepped:true, pointRadius:0, spanGaps:false});
+  }
+  ot.forEach(tr => {
+    const flat = v => ch.map(()=>v);
+    ds.push({label:`เข้า #${tr.id}`, data:flat(tr.price), borderColor:"#e6e8eb", borderWidth:1, borderDash:[2,3], pointRadius:0});
+    if(tr.sl) ds.push({label:`SL #${tr.id}`, data:flat(tr.sl), borderColor:"#e5534b", borderWidth:1, borderDash:[6,4], pointRadius:0});
+    if(tr.tp) ds.push({label:`TP #${tr.id}`, data:flat(tr.tp), borderColor:"#2fb67c", borderWidth:1, borderDash:[6,4], pointRadius:0});
+  });
+  $("price-note").textContent = ch.length ? `· ${ch.length} แท่งล่าสุด` : "· รอแท่งแรกปิด";
+  upsertChart("priceChart",{type:"line", data:{labels, datasets:ds}, options:baseOpts()});
+
+  // equity
+  const eq = d.equity||[];
+  upsertChart("equityChart",{type:"line",
+    data:{labels:eq.map(r=>tLocal(r.t)), datasets:[{label:"NAV", data:eq.map(r=>r.nav), borderColor:"#d4a73c",
+      backgroundColor:"rgba(212,167,60,.12)", fill:true, borderWidth:1.5, pointRadius:0}]},
+    options:baseOpts({plugins:{legend:{display:false}}})});
+
+  // ADX
+  const adxMin = p.adx_min ?? 20;
+  upsertChart("adxChart",{type:"line",
+    data:{labels, datasets:[
+      {label:"ADX", data:ch.map(r=>r.adx), borderColor:"#5b9cf0", borderWidth:1.5, pointRadius:0},
+      {label:`เกณฑ์ ${adxMin}`, data:ch.map(()=>adxMin), borderColor:"#8b93a1", borderDash:[5,4], borderWidth:1, pointRadius:0}]},
+    options:baseOpts()});
+
+  // open trades
+  $("t-open").tBodies[0].innerHTML = ot.length ? ot.map(tr => `<tr>
+      <td>${esc(tr.id)}</td><td class="${tr.units>0?"up":"down"}">${tr.units>0?"BUY":"SELL"}</td>
+      <td class="num">${fmt(Math.abs(tr.units), Math.abs(tr.units)%1?2:0)}${tr.lots!=null?` <span class="muted">(${tr.lots} lot)</span>`:""}</td><td class="num">${fmt(tr.price,3)}</td>
+      <td class="num">${fmt(tr.sl,3)}</td><td class="num">${fmt(tr.tp,3)}</td>
+      <td class="num ${cls(tr.unrealized)}">${signed(tr.unrealized)}</td><td>${tLocal(tr.open_time)}</td></tr>`).join("")
+    : `<tr><td colspan="8" class="empty">ไม่มีไม้ที่เปิดอยู่</td></tr>`;
+
+  // closed trades
+  const ct = d.closed_trades||[];
+  $("t-closed").tBodies[0].innerHTML = ct.length ? ct.map(c => {
+      const pl = c.realized_pl + (c.financing||0);
+      return `<tr><td>${tLocal(c.close_time)}</td><td class="${c.units>0?"up":"down"}">${c.units>0?"BUY":"SELL"}</td>
+      <td class="num">${fmt(Math.abs(c.units),0)}</td><td class="num">${fmt(c.open_price,3)}</td>
+      <td class="num">${fmt(c.close_price,3)}</td><td class="num ${cls(pl)}">${signed(pl)}</td></tr>`;}).join("")
+    : `<tr><td colspan="6" class="empty">ยังไม่มีไม้ที่ปิด</td></tr>`;
+
+  // events
+  const ev = d.events||[];
+  $("events").innerHTML = ev.length ? ev.map(e => {
+      const dd = e.data||{};
+      let txt = "";
+      if(e.kind==="order_dry"||e.kind==="order_filled") txt = `${dd.side} ${fmt(Math.abs(dd.units),0)} oz @ ${fmt(dd.entry,2)} · SL ${fmt(dd.sl,2)} · TP ${fmt(dd.tp,2)} · เสี่ยง $${fmt(dd.risk_usd)}`;
+      else if(e.kind==="trade_closed") txt = `#${dd.trade_id} ปิดที่ ${dd.close_price} · ${signed(Number(dd.realized_pl))}`;
+      else if(e.kind==="error") txt = dd.error||"";
+      else if(e.kind==="start") txt = `${dd.env} · dry_run=${dd.dry_run} · NAV ${dd.nav}`;
+      else txt = JSON.stringify(dd);
+      const bad = e.kind==="error"||e.kind==="order_rejected";
+      return `<div><span class="ts">${tLocal(e.ts)}</span><span class="k ${bad?"down":""}">${esc(EVENT_TH[e.kind]||e.kind)}</span><span class="d" title="${esc(txt)}">${esc(txt)}</span></div>`;
+    }).join("") : `<div class="empty">ยังไม่มีเหตุการณ์</div>`;
+
+  $("updated").textContent = "อัปเดต " + new Date().toLocaleTimeString("th-TH",{hour12:false}) + " · รีเฟรชทุก 30 วินาที";
+}
+
+async function load(){
+  try{
+    const r = await fetch("/api/summary", {cache:"no-store"});
+    render(await r.json());
+  }catch(e){
+    $("err").style.display="block"; $("err").textContent = "เชื่อมต่อ Dashboard ไม่ได้: " + e;
+  }
+}
+load();
+setInterval(load, 30000);
+</script>
+</body>
+</html>
